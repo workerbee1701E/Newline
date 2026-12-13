@@ -415,11 +415,7 @@ public final class MarkdownCodec {
         let alignments = cmark_gfm_extensions_get_table_alignments(node)
         for (rowIndex, row) in children(node).enumerated() {
             for (columnIndex, cell) in children(row).enumerated() {
-                let cellBlock = NSTextTableBlock(table: table, startingRow: rowIndex, rowSpan: 1, startingColumn: columnIndex, columnSpan: 1)
-                cellBlock.setWidth(0.5, type: .absoluteValueType, for: .border)
-                cellBlock.setWidth(8, type: .absoluteValueType, for: .padding)
-                cellBlock.setBorderColor(.separatorColor)
-                cellBlock.setValue(100 / CGFloat(columns), type: .percentageValueType, for: .width)
+                let cellBlock = MarkdownStyle.tableCell(in: table, row: rowIndex, column: columnIndex)
                 if rowIndex == 0 { cellBlock.backgroundColor = NSColor.quaternaryLabelColor.withAlphaComponent(0.1) }
                 var attrs = MarkdownStyle.attributes(fontSize: fontSize, block: "table")
                 let paragraph = (attrs[.paragraphStyle] as! NSParagraphStyle).mutableCopy() as! NSMutableParagraphStyle
