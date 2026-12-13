@@ -225,6 +225,59 @@ func runIntegrationChecks() throws -> Int {
             f.document.undoManager?.undo()
             try require(f.document.source.contains("- [ ] Aufgabe"), "Task toggle undo failed")
         }),
+        ("Task hit target follows the rendered box and preserves the caret", {
+            let source = "- [ ] First\n- [x] Second\n"
+            let f = try EditorCheckFixture(source)
+            let layout = f.text.layoutManager as! CodeLayoutManager
+            let second = (f.text.string as NSString).range(of: "☑").location
+            let caret = NSRange(location: second + 3, length: 0)
+            f.text.setSelectedRange(caret)
+            for size: CGFloat in [12, 19, 32] {
+                f.session.codec.restyle(f.text.textStorage!, fontSize: size)
+                layout.ensureLayout(for: f.text.textContainer!)
+                for index in [0, second] {
+                    guard let box = layout.taskRect(at: index) else { throw NSError(domain: "Missing task box", code: 1) }
+                    try require(box.width >= max(16, size) && box.width == box.height, "Task box did not scale with zoom")
+                    let point = NSPoint(x: f.text.textContainerOrigin.x + box.maxX + 2, y: f.text.textContainerOrigin.y + box.midY)
+                    let near = f.text.characterIndexForInsertion(at: point)
+                    try require(f.text.taskIndex(at: point, near: near) == index, "Click missed right edge of task target")
+                    let label = NSPoint(x: point.x + 8, y: point.y)
+                    try require(f.text.taskIndex(at: label, near: near) == nil, "Task target overlaps the label")
+                }
+            }
+            let box = layout.taskRect(at: 0)!
+            let point = NSPoint(x: f.text.textContainerOrigin.x + box.midX, y: f.text.textContainerOrigin.y + box.midY)
+            let event = NSEvent.mouseEvent(with: .leftMouseDown, location: f.text.convert(point, to: nil), modifierFlags: [],
+                                           timestamp: 0, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            f.action { f.text.mouseDown(with: event) }
+            try require(f.document.source.contains("- [x] First") && f.text.selectedRange() == caret, "Click missed the task or moved the caret")
+            f.document.undoManager?.undo()
+            try require(f.document.source == source, "Click undo did not restore the task list")
+        }),
+        ("Table columns fit their contents across rows, edits and window sizes", {
+            let source = "| ID | Activity | Page |\n| --- | --- | ---: |\n| A | Review the reading and write a summary of the discussion | 7 |\n"
+            let f = try EditorCheckFixture(source)
+            let layout = f.text.layoutManager!
+            @MainActor func width(_ value: String) -> CGFloat {
+                layout.ensureLayout(for: f.text.textContainer!)
+                let index = (f.text.string as NSString).range(of: value).location
+                return layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: index), effectiveRange: nil).width
+            }
+            for size: CGFloat in [500, 820] {
+                f.text.setFrameSize(NSSize(width: size, height: 680))
+                try require(width("Activity") > 2 * width("Page"), "Text column did not receive extra space")
+                try require(width("Activity") == width("Review") && width("Page") == width("7"), "Table rows use inconsistent column widths")
+            }
+            let before = width("Page")
+            try require(!f.document.isDocumentEdited && f.document.source == source, "Layout changed the document")
+            f.text.setSelectedRange((f.text.string as NSString).range(of: "7"))
+            f.action { for character in "Additional information about the reading" { f.type(String(character)) } }
+            try require(f.document.source.contains("Additional information about the reading"), "Reflow interrupted typing")
+            try require(width("Page") > before && width("Page") == width("Additional"), "Cell edit did not resize the column")
+            try require(f.document.source.contains("---:") && f.document.source.contains("Additional"), "Reflow changed alignment or dropped text")
+            f.document.undoManager?.undo()
+            try require(width("Page") == before && f.document.source == source, "Undo did not restore the previous widths and text")
+        }),
         ("Table cells are editable and undoable", {
             let source = "| Name | Value |\n| --- | --- |\n| Alpha | One |\n"
             let f = try EditorCheckFixture(source)
@@ -503,7 +556,7 @@ private final class EditorCheckFixture {
         }
         session = EditorSession(document: document)
         let storage = NSTextStorage()
-        let layout = NSLayoutManager()
+        let layout = CodeLayoutManager()
         let container = NSTextContainer(containerSize: NSSize(width: 680, height: 100_000))
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)

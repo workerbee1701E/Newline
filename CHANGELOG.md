@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Fit table columns to headings and cell contents as you edit, zoom, or resize the window.
+- Show larger, rounded task checkboxes with an accent-colored check state and a wider click target.
+
 ## [0.2.0] - 2026-11-09
 
 - Automatically refresh open documents when another program saves the file, including atomic file replacement.

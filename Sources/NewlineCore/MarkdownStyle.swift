@@ -53,8 +53,9 @@ public enum MarkdownStyle {
             paragraph.headIndent = 12
             paragraph.firstLineHeadIndent = 12
         } else if block == "list" {
-            paragraph.firstLineHeadIndent = CGFloat(level) * 24
-            paragraph.headIndent = CGFloat(level) * 24 + 24
+            let indent = max(24, fontSize + 8)
+            paragraph.firstLineHeadIndent = CGFloat(level) * indent
+            paragraph.headIndent = paragraph.firstLineHeadIndent + indent
             paragraph.tabStops = [NSTextTab(textAlignment: .left, location: paragraph.headIndent)]
             paragraph.paragraphSpacing = 4
         } else if block == "quote" {
@@ -88,6 +89,14 @@ public enum MarkdownStyle {
             text.addAttribute(.font, value: font(for: attrs, size: fontSize), range: range)
             if attrs[.newlineInlineCode] as? Bool != true && block != "code" { text.removeAttribute(.backgroundColor, range: range) }
         }
+    }
+
+    static func tableCell(in table: NSTextTable, row: Int, column: Int) -> NSTextTableBlock {
+        let cell = NSTextTableBlock(table: table, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1)
+        cell.setWidth(0.5, type: .absoluteValueType, for: .border)
+        cell.setWidth(table.numberOfColumns >= 5 ? 6 : 8, type: .absoluteValueType, for: .padding)
+        cell.setBorderColor(.separatorColor)
+        return cell
     }
 
     public static func listPrefix(kind: String, number: Int = 1, checked: Bool = false) -> String {

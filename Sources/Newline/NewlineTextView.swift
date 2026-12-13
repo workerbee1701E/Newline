@@ -4,12 +4,16 @@ import NewlineCore
 
 final class NewlineTextView: NSTextView {
     weak var session: EditorSession?
+    var pendingTableLayout: NSRange?
     override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); updateInsets() }
     func updateInsets() {
         let width = enclosingScrollView?.contentSize.width ?? bounds.width
         let contentWidth = min(720, max(200, width - 64))
         textContainerInset = NSSize(width: max(24, (width - contentWidth) / 2), height: 38)
-        textContainer?.containerSize = NSSize(width: contentWidth, height: .greatestFiniteMagnitude)
+        if textContainer?.containerSize.width != contentWidth {
+            textContainer?.containerSize = NSSize(width: contentWidth, height: .greatestFiniteMagnitude)
+            fitTables(all: true)
+        }
         NativeImageLoader.shared.resize(self)
     }
     override func viewDidChangeEffectiveAppearance() {
@@ -40,9 +44,13 @@ final class NewlineTextView: NSTextView {
     @objc func toggleTaskList(_ sender: Any?) { session?.setBlock("list", listKind: "task") }
     @objc func toggleQuote(_ sender: Any?) { session?.setBlock("quote") }
     @objc func toggleTask(_ sender: Any?) {
+        toggleTask(at: selectedRange().location)
+    }
+    private func toggleTask(at index: Int) {
         guard let session, let storage = textStorage, storage.length > 0 else { return }
-        let range = (string as NSString).paragraphRange(for: selectedRange())
-        guard range.location < storage.length, storage.attribute(.newlineListKind, at: range.location, effectiveRange: nil) as? String == "task" else { return }
+        let range = (string as NSString).paragraphRange(for: NSRange(location: index, length: 0))
+        guard range.location < storage.length, storage.attribute(.newlineGeneratedPrefix, at: range.location, effectiveRange: nil) as? Bool == true,
+              storage.attribute(.newlineListKind, at: range.location, effectiveRange: nil) as? String == "task" else { return }
         session.edit("Aufgabe abhaken") { storage, _ in
             let checked = !(storage.attribute(.newlineTaskChecked, at: range.location, effectiveRange: nil) as? Bool ?? false)
             storage.addAttribute(.newlineTaskChecked, value: checked, range: range)
@@ -50,7 +58,12 @@ final class NewlineTextView: NSTextView {
         }
     }
     override func mouseDown(with event: NSEvent) {
-        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        let point = convert(event.locationInWindow, from: nil)
+        let index = characterIndexForInsertion(at: point)
+        if let task = taskIndex(at: point, near: index) {
+            toggleTask(at: task)
+            return
+        }
         if let storage = textStorage, index < storage.length,
            let id = storage.attribute(.newlineFootnoteID, at: index, effectiveRange: nil) as? String {
             if storage.attribute(.newlineFootnoteReference, at: index, effectiveRange: nil) as? Bool == true {
@@ -60,14 +73,14 @@ final class NewlineTextView: NSTextView {
                 session?.followFootnote(id, reference: true); return
             }
         }
-        if let storage = textStorage, index < storage.length,
-           storage.attribute(.newlineListKind, at: index, effectiveRange: nil) as? String == "task",
-           storage.attribute(.newlineGeneratedPrefix, at: index, effectiveRange: nil) as? Bool == true {
-            setSelectedRange(NSRange(location: index, length: 0))
-            toggleTask(nil)
-            return
-        }
         super.mouseDown(with: event)
+    }
+    func taskIndex(at point: NSPoint, near index: Int) -> Int? {
+        guard let layout = layoutManager as? CodeLayoutManager, index <= string.utf16.count else { return nil }
+        let start = (string as NSString).paragraphRange(for: NSRange(location: index, length: 0)).location
+        guard let rect = layout.taskRect(at: start) else { return nil }
+        let target = rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y).insetBy(dx: -4, dy: -4)
+        return target.contains(point) ? start : nil
     }
     private func selectFootnoteForDeletion(at index: Int) {
         guard let storage = textStorage, index >= 0, index < storage.length,

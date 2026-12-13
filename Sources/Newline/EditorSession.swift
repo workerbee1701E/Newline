@@ -32,6 +32,7 @@ final class EditorSession: NSObject, ObservableObject, NSTextViewDelegate {
     deinit { statisticsWork?.cancel(); if let fontObserver { NotificationCenter.default.removeObserver(fontObserver) } }
     func attach(_ text: NewlineTextView) {
         textView = text; text.delegate = self
+        text.textStorage?.delegate = text
         reload(document?.source ?? "")
     }
     func reload(_ source: String) {
@@ -41,6 +42,7 @@ final class EditorSession: NSObject, ObservableObject, NSTextViewDelegate {
         let selection = text.selectedRange()
         let scrollOrigin = text.enclosingScrollView?.contentView.bounds.origin
         text.textStorage?.setAttributedString(codec.render(source, baseURL: document?.fileURL?.deletingLastPathComponent(), fontSize: fontSize))
+        text.fitTables()
         let location = min(selection.location, text.string.utf16.count)
         text.setSelectedRange(NSRange(location: location, length: min(selection.length, text.string.utf16.count - location)))
         if let scrollOrigin, let scroll = text.enclosingScrollView {
@@ -55,7 +57,12 @@ final class EditorSession: NSObject, ObservableObject, NSTextViewDelegate {
     }
     func restyle() {
         guard let storage = textView?.textStorage else { return }
-        updating = true; codec.restyle(storage, fontSize: fontSize); updating = false
+        updating = true
+        storage.beginEditing()
+        codec.restyle(storage, fontSize: fontSize)
+        storage.endEditing()
+        textView?.fitTables()
+        updating = false
         textView?.updateInsets()
         var typing = textView?.typingAttributes ?? [:]
         typing[.font] = MarkdownStyle.font(for: typing, size: fontSize)
@@ -84,6 +91,7 @@ final class EditorSession: NSObject, ObservableObject, NSTextViewDelegate {
             updating = true
             let selection = text.selectedRange()
             let changes = codec.renumberFootnotes(in: storage)
+            text.fitTables()
             if !changes.isEmpty { text.setSelectedRange(MarkdownTextReplacement.adjusted(selection, by: changes)) }
             updating = false
         }

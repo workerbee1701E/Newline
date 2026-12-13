@@ -75,11 +75,7 @@ public enum RichTextImporter {
                 table.layoutAlgorithm = .automaticLayoutAlgorithm
                 table.collapsesBorders = true
                 tableMap[key] = table
-                let normalized = NSTextTableBlock(table: table, startingRow: cell.startingRow, rowSpan: 1, startingColumn: cell.startingColumn, columnSpan: 1)
-                normalized.setWidth(0.5, type: .absoluteValueType, for: .border)
-                normalized.setWidth(8, type: .absoluteValueType, for: .padding)
-                normalized.setBorderColor(.separatorColor)
-                normalized.setValue(100 / CGFloat(max(1, table.numberOfColumns)), type: .percentageValueType, for: .width)
+                let normalized = MarkdownStyle.tableCell(in: table, row: cell.startingRow, column: cell.startingColumn)
                 let style = (clean[.paragraphStyle] as! NSParagraphStyle).mutableCopy() as! NSMutableParagraphStyle
                 style.textBlocks = [normalized]
                 style.paragraphSpacing = 3
